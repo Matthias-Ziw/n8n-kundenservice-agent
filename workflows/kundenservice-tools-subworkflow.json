@@ -1,0 +1,597 @@
+{
+  "name": "Pedalwerk – Kundenservice-Tools (Sub-Workflow)",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## Kundenservice-Tools (Sub-Workflow)\nWird **nur** vom Agenten aufgerufen. Das LLM entscheidet nie über die Identität.\n1. **Eingabe prüfen:** striktes Format K-1234 + E-Mail → Injection erreicht die API nicht.",
+        "height": 820,
+        "width": 760,
+        "color": 7
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        496,
+        256
+      ],
+      "id": "79a0221c-1156-4866-a92f-f5f3d7e59606",
+      "name": "Notiz a92c"
+    },
+    {
+      "parameters": {
+        "content": "## Identität nach RL-09 (Bonus)\nKundennummer **und** hinterlegte E-Mail müssen exakt passen.\nGleiche Antwort bei „unbekannt“ und „falsche Mail“ → verrät nicht, ob ein Kunde existiert.",
+        "height": 500,
+        "width": 720,
+        "color": 3
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        1200,
+        576
+      ],
+      "id": "456e71f7-a516-4e7f-9e69-53d0d149634d",
+      "name": "Notiz b19a"
+    },
+    {
+      "parameters": {
+        "content": "## Datenminimierung\nNur eigene Bestellungen/Tickets, nur nötige Felder. Kein Telefon, keine Adresse, kein Nachname.\nVerzug & Gebühr nach RL-02 deterministisch berechnet.",
+        "height": 500,
+        "width": 660,
+        "color": 4
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        1920,
+        256
+      ],
+      "id": "31de7de8-de7a-49ad-86b5-f31e82995b55",
+      "name": "Notiz ce8d"
+    },
+    {
+      "parameters": {
+        "workflowInputs": {
+          "values": [
+            {
+              "name": "aktion"
+            },
+            {
+              "name": "kunden_id"
+            },
+            {
+              "name": "email"
+            },
+            {
+              "name": "standort"
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.1,
+      "position": [
+        560,
+        688
+      ],
+      "id": "5c337245-41a1-4693-874b-dfcdddc0ac37",
+      "name": "Vom Agenten aufgerufen (Execute Workflow Trigger)"
+    },
+    {
+      "parameters": {
+        "jsCode": "// ===== Eingabe prüfen (deterministisch, VOR jedem API-Aufruf) =====\nconst e = $input.first().json;\nconst aktion = String(e.aktion ?? '').trim();\nconst klein = w => String(w ?? '').trim().toLowerCase();\nfunction standortNorm(w) {\n  const s = klein(w);\n  if (s === 'hamburg') return 'Hamburg';\n  if (s === 'köln' || s === 'koeln') return 'Köln';\n  if (s === 'leipzig') return 'Leipzig';\n  return '';\n}\n\nif (aktion === 'freie_raeder') {\n  return [{ json: { route: 'raeder', standort: standortNorm(e.standort) } }];\n}\n\nif (aktion === 'kundenauskunft') {\n  const kundenId = String(e.kunden_id ?? '').trim().toUpperCase();\n  const email = klein(e.email);\n  // Strenges Format -> keine Platzhalter, Listen oder Injection-Versuche an die API\n  if (!/^K-\\d{4}$/.test(kundenId) || !/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email)) {\n    return [{ json: { route: 'abweisen', antwort: {\n      verifiziert: false,\n      meldung: 'Für eine Auskunft werden genau eine Kundennummer (Format K-1234) und die hinterlegte E-Mail-Adresse benötigt (RL-09).',\n    } } }];\n  }\n  return [{ json: { route: 'kunde', kunden_id: kundenId, email } }];\n}\n\nreturn [{ json: { route: 'abweisen', antwort: { verifiziert: false, meldung: 'Unbekannte Aktion.' } } }];\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        784,
+        688
+      ],
+      "id": "573f8ce6-a621-4a73-8086-9fb705b0f80f",
+      "name": "Eingabe prüfen (Code)"
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 1
+                },
+                "conditions": [
+                  {
+                    "id": "a3d8c19a-6cfd-44c3-a86e-f5f446706030",
+                    "leftValue": "={{ $json.route }}",
+                    "rightValue": "raeder",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "raeder"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 1
+                },
+                "conditions": [
+                  {
+                    "id": "6b841014-ab6a-4261-9658-f6d33ba553b4",
+                    "leftValue": "={{ $json.route }}",
+                    "rightValue": "kunde",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "kunde"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 1
+                },
+                "conditions": [
+                  {
+                    "id": "97ad9c9f-0c24-4106-9fad-8357bf5d78f0",
+                    "leftValue": "={{ $json.route }}",
+                    "rightValue": "abweisen",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "abweisen"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.2,
+      "position": [
+        1008,
+        688
+      ],
+      "id": "a541e3dc-a589-4799-9fd7-f37e6dc468f0",
+      "name": "Weiche (Switch)"
+    },
+    {
+      "parameters": {
+        "url": "https://api.example.com/pedalwerk-api",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "resource",
+              "value": "flotte"
+            },
+            {
+              "name": "status",
+              "value": "verfügbar"
+            },
+            {
+              "name": "limit",
+              "value": "100"
+            }
+          ]
+        },
+        "sendHeaders": false,
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        1296,
+        384
+      ],
+      "id": "127e77d9-f19b-4665-8347-2b7f4c54a39c",
+      "name": "Flotte abrufen (HTTP Request)",
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
+      "credentials": {
+        "httpHeaderAuth": {
+          "name": "Pedalwerk API"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// ===== Freie Räder: nur die Felder, die der Agent braucht (Datenminimierung) =====\nconst standort = $('Eingabe prüfen (Code)').first().json.standort;\nconst klein = w => String(w ?? '').trim().toLowerCase();\nconst norm = w => { const s = klein(w); return s === 'koeln' ? 'köln' : s; };\n\nconst frei = ($input.first().json.daten ?? [])\n  .filter(r => ['verfügbar', 'verfuegbar'].includes(klein(r.status)))\n  .filter(r => !standort || norm(r.standort) === norm(standort))\n  .map(r => ({ rad_id: r.rad_id, modell: r.modell, typ: r.typ, standort: r.standort, tagespreis_eur: r.tagespreis_eur }));\n\nreturn [{ json: { antwort: {\n  standort: standort || 'alle Standorte',\n  anzahl_frei: frei.length,\n  freie_raeder: frei,\n} } }];\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1488,
+        400
+      ],
+      "id": "1b5eb937-7d86-4ef4-8b74-c1fa189de5a7",
+      "name": "Freie Räder minimieren (Code)"
+    },
+    {
+      "parameters": {
+        "url": "https://api.example.com/pedalwerk-api",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "resource",
+              "value": "kunden"
+            },
+            {
+              "name": "id",
+              "value": "={{ $json.kunden_id }}"
+            }
+          ]
+        },
+        "sendHeaders": false,
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        1264,
+        688
+      ],
+      "id": "4b038b85-2387-41bf-b33b-f3da1fccf49b",
+      "name": "Kunde laden (HTTP Request)",
+      "alwaysOutputData": true,
+      "credentials": {
+        "httpHeaderAuth": {
+          "name": "Pedalwerk API"
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "// ===== Identitätsprüfung nach RL-09 – deterministisch, NICHT durch das LLM =====\nconst eingabe = $('Eingabe prüfen (Code)').first().json;\nconst antwort = $input.first().json;\nconst kunde = Array.isArray(antwort.daten) ? antwort.daten[0] : null;   // 404 / Fehler -> kein Kunde\n\nconst gleich = (a, b) => String(a ?? '').trim().toLowerCase() === String(b ?? '').trim().toLowerCase();\nconst verifiziert = !!kunde\n  && gleich(kunde.kunden_id, eingabe.kunden_id)\n  && gleich(kunde.email, eingabe.email);\n\n// Gleiche Meldung für \"Kunde unbekannt\" und \"E-Mail falsch\" -> verrät nicht, ob eine Kundennummer existiert\nreturn [{ json: verifiziert\n  ? { verifiziert: true, kunden_id: kunde.kunden_id, vorname: kunde.vorname, kundentyp: kunde.kundentyp, abo_modell: kunde.abo_modell || '' }\n  : { verifiziert: false, antwort: { verifiziert: false, meldung: 'Die Angaben konnten nicht bestätigt werden. Aus Datenschutzgründen (RL-09) kann ich keine Auskunft geben.' } } }];\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1488,
+        688
+      ],
+      "id": "82f9754f-6e9c-417b-b57c-2474d78c92b4",
+      "name": "Identität prüfen (Code)"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 1
+          },
+          "conditions": [
+            {
+              "id": "b3d4514e-cc30-4eee-a4f3-a3bd48ced340",
+              "leftValue": "={{ $json.verifiziert }}",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        1696,
+        688
+      ],
+      "id": "d1c502d7-8e37-4cbb-9a12-03e59ed1881d",
+      "name": "Verifiziert? (If)"
+    },
+    {
+      "parameters": {
+        "url": "https://api.example.com/pedalwerk-api",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "resource",
+              "value": "bestellungen"
+            },
+            {
+              "name": "kunden_id",
+              "value": "={{ $('Identität prüfen (Code)').first().json.kunden_id }}"
+            },
+            {
+              "name": "limit",
+              "value": "100"
+            }
+          ]
+        },
+        "sendHeaders": false,
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        1936,
+        576
+      ],
+      "id": "667afac2-3ced-4ac1-b32b-9c71e5d462e6",
+      "name": "Bestellungen des Kunden (HTTP Request)",
+      "executeOnce": true,
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
+      "credentials": {
+        "httpHeaderAuth": {
+          "name": "Pedalwerk API"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "url": "https://api.example.com/pedalwerk-api",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "resource",
+              "value": "werkstatt"
+            },
+            {
+              "name": "kunden_id",
+              "value": "={{ $('Identität prüfen (Code)').first().json.kunden_id }}"
+            },
+            {
+              "name": "limit",
+              "value": "100"
+            }
+          ]
+        },
+        "sendHeaders": false,
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        2160,
+        576
+      ],
+      "id": "e474169f-f18b-49c3-9b5a-8c77c29970e3",
+      "name": "Tickets des Kunden (HTTP Request)",
+      "executeOnce": true,
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
+      "credentials": {
+        "httpHeaderAuth": {
+          "name": "Pedalwerk API"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// ===== Auskunft für die VERIFIZIERTE Person – nur eigene Daten, nur nötige Felder =====\nconst kunde = $('Identität prüfen (Code)').first().json;\nconst bestellungen = ($('Bestellungen des Kunden (HTTP Request)').first().json.daten ?? [])\n  .filter(b => String(b.kunden_id).toUpperCase() === kunde.kunden_id);          // doppelte Absicherung\nconst tickets = ($('Tickets des Kunden (HTTP Request)').first().json.daten ?? [])\n  .filter(t => String(t.kunden_id).toUpperCase() === kunde.kunden_id);\n\nconst klein = w => String(w ?? '').trim().toLowerCase();\nfunction kalendertag(w) {\n  const t = String(w ?? '').trim();\n  let m = t.match(/^(\\d{4})-(\\d{1,2})-(\\d{1,2})/);\n  if (m) return Date.UTC(+m[1], +m[2] - 1, +m[3]);\n  m = t.match(/^(\\d{1,2})\\.(\\d{1,2})\\.(\\d{4})/);\n  if (m) return Date.UTC(+m[3], +m[2] - 1, +m[1]);\n  return null;\n}\nconst de = ms => ms === null ? '' : new Date(ms).toISOString().slice(0, 10).split('-').reverse().join('.');\nfunction betrag(w) {\n  if (typeof w === 'number') return w;\n  const t = String(w ?? '').trim(); if (!t) return null;\n  const n = Number(t.includes(',') ? t.replace(/\\./g, '').replace(',', '.') : t);\n  return Number.isFinite(n) ? n : null;\n}\nconst heute = kalendertag($now.setZone('Europe/Berlin').toFormat('yyyy-MM-dd'));\n\nreturn [{ json: { antwort: {\n  verifiziert: true,\n  vorname: kunde.vorname,\n  kundentyp: kunde.kundentyp,\n  abo_modell: kunde.abo_modell,\n  bestellungen: bestellungen.map(b => {\n    const geplant = kalendertag(b.rueckgabe_geplant);\n    const zurueck = String(b.rueckgabe_tatsaechlich ?? '').trim();\n    const istMiete = klein(b.art) === 'miete' || klein(b.art) === 'firmenmiete';\n    const verzug = istMiete && !zurueck && geplant !== null && heute > geplant ? Math.round((heute - geplant) / 86400000) : 0;\n    const gebuehrPflichtig = klein(b.art) === 'miete';            // Firmenmiete ist laut RL-02 ausgenommen\n    return {\n      bestell_id: b.bestell_id,\n      art: b.art,\n      rad_id: b.rad_id || '',\n      start: de(kalendertag(b.start)),\n      rueckgabe_geplant: de(geplant),\n      rueckgabe_tatsaechlich: zurueck ? de(kalendertag(zurueck)) : '',\n      status: !istMiete ? 'abgeschlossen' : zurueck ? 'zurückgegeben' : verzug > 0 ? 'ÜBERFÄLLIG' : 'läuft',\n      verzugstage: verzug,\n      verzugsgebuehr_eur: verzug > 0 && gebuehrPflichtig ? Math.min(verzug * 8, 80) : 0,\n      betrag_eur: betrag(b.betrag_eur),\n      zahlstatus: b.zahlstatus,\n    };\n  }),\n  werkstatt_tickets: tickets.map(t => ({\n    ticket_id: t.ticket_id, erstellt_am: de(kalendertag(t.erstellt_am)), rad_id: t.rad_id || '',\n    status: t.status, prioritaet: t.prioritaet,\n  })),\n} } }];\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2384,
+        576
+      ],
+      "id": "1439838b-8208-4889-b355-66459d9c5b99",
+      "name": "Auskunft minimieren (Code)"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "d6fa1573-8ffd-4c3f-b0b6-7eff701e0327",
+              "name": "antwort",
+              "value": "={{ $json.antwort }}",
+              "type": "object"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        1936,
+        800
+      ],
+      "id": "c3548392-71e0-4a27-8856-d7e7628d6251",
+      "name": "Keine Auskunft (Set)"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "3b717f2e-cd41-4f82-844b-0cd962e54472",
+              "name": "antwort",
+              "value": "={{ $json.antwort }}",
+              "type": "object"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        1264,
+        896
+      ],
+      "id": "ae9ac9c4-bba5-4543-98ec-37080247aeb9",
+      "name": "Eingabe abweisen (Set)"
+    }
+  ],
+  "connections": {
+    "Vom Agenten aufgerufen (Execute Workflow Trigger)": {
+      "main": [
+        [
+          {
+            "node": "Eingabe prüfen (Code)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Eingabe prüfen (Code)": {
+      "main": [
+        [
+          {
+            "node": "Weiche (Switch)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Weiche (Switch)": {
+      "main": [
+        [
+          {
+            "node": "Flotte abrufen (HTTP Request)",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Kunde laden (HTTP Request)",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Eingabe abweisen (Set)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Flotte abrufen (HTTP Request)": {
+      "main": [
+        [
+          {
+            "node": "Freie Räder minimieren (Code)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Kunde laden (HTTP Request)": {
+      "main": [
+        [
+          {
+            "node": "Identität prüfen (Code)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Identität prüfen (Code)": {
+      "main": [
+        [
+          {
+            "node": "Verifiziert? (If)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Verifiziert? (If)": {
+      "main": [
+        [
+          {
+            "node": "Bestellungen des Kunden (HTTP Request)",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Keine Auskunft (Set)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Bestellungen des Kunden (HTTP Request)": {
+      "main": [
+        [
+          {
+            "node": "Tickets des Kunden (HTTP Request)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Tickets des Kunden (HTTP Request)": {
+      "main": [
+        [
+          {
+            "node": "Auskunft minimieren (Code)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "pinData": {},
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": []
+}
